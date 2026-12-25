@@ -4,8 +4,8 @@ import { armarReporteSemanal } from "@/dominio/reporte-semanal";
 import { nivelDeSemana, ritmoSemanal } from "@/dominio/semanas";
 import { esquemaMes } from "@/dominio/esquemas";
 import { hoyISO } from "@/lib/fecha";
-import { periodoDe, periodoDeFecha } from "@/lib/periodo";
-import { leerAjustes } from "@/datos/ajustes";
+import { esMesCalendario, periodoDe, periodoDeFecha } from "@/lib/periodo";
+import { leerCalendario } from "@/datos/ajustes";
 import { hogarActual } from "@/lib/hogar-actual";
 import { rangoCorto, rangoDeDias } from "@/componentes/formato";
 import { SelectorMes } from "@/componentes/SelectorMes";
@@ -35,11 +35,11 @@ export default async function ReporteSemana({ searchParams }: Props) {
   // ningun otro, se lee todo lo que sigue.
   const { hogarId } = await hogarActual();
   const parametros = await searchParams;
-  const { diaInicioMes } = await leerAjustes(hogarId);
+  const calendario = await leerCalendario(hogarId);
   const hoy = hoyISO();
   const elegido = esquemaMes.safeParse(parametros.mes);
-  const mes = elegido.success ? elegido.data : periodoDeFecha(hoy, diaInicioMes).mes;
-  const periodo = periodoDe(mes, diaInicioMes);
+  const mes = elegido.success ? elegido.data : periodoDeFecha(hoy, calendario).mes;
+  const periodo = periodoDe(mes, calendario);
 
   const gastos = await listarGastosDelMes(hogarId, periodo);
   const ritmo = ritmoSemanal(gastos, periodo, hoy);
@@ -71,7 +71,7 @@ export default async function ReporteSemana({ searchParams }: Props) {
           <SelectorMes
             mes={mes}
             ruta="/informes/semana"
-            rango={diaInicioMes === 1 ? undefined : rangoCorto(periodo.desde, periodo.hasta)}
+            rango={esMesCalendario(periodo) ? undefined : rangoCorto(periodo.desde, periodo.hasta)}
           />
           <a
             href={urlPdfReporte(mes, reporte.semana)}

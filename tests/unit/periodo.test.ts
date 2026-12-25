@@ -5,13 +5,17 @@ import {
   diaDelPeriodo,
   diasEntre,
   enPeriodo,
+  esMesCalendario,
   fechaDelPeriodo,
+  inicioDeSiempre,
+  limitesDelInicio,
   periodoDe,
   periodoDeFecha,
   periodoVecino,
   rangoDelPeriodo,
   sumarDias,
   vencimientoEnPeriodo,
+  type Calendario,
 } from "@/lib/periodo";
 
 describe("periodoDe", () => {
@@ -91,6 +95,75 @@ describe("periodoDeFecha", () => {
         expect(enPeriodo(fecha, periodoVecino(p, 1))).toBe(false);
       }
     }
+  });
+});
+
+describe("un mes que empezo otro dia", () => {
+  // Navidad: el sueldo del 27 llego el 24.
+  const navidad: Calendario = { diaInicio: 27, inicios: [{ mes: "2027-01", desde: "2026-12-24" }] };
+
+  test("ese mes parte con el sueldo, el anterior termina el dia antes y los demas no cambian", () => {
+    expect(periodoDe("2026-12", navidad)).toMatchObject({ desde: "2026-11-27", hasta: "2026-12-23", dias: 27 });
+    expect(periodoDe("2027-01", navidad)).toMatchObject({ desde: "2026-12-24", hasta: "2027-01-26", dias: 34 });
+    expect(periodoDe("2027-02", navidad)).toMatchObject({ desde: "2027-01-27", hasta: "2027-02-26" });
+    expect(periodoDe("2026-11", navidad)).toMatchObject({ desde: "2026-10-27", hasta: "2026-11-26" });
+  });
+
+  test("lo gastado desde ese dia cae en el mes nuevo", () => {
+    expect(periodoDeFecha("2026-12-23", navidad).mes).toBe("2026-12");
+    expect(periodoDeFecha("2026-12-24", navidad).mes).toBe("2027-01");
+    expect(periodoDeFecha("2026-12-25", navidad).mes).toBe("2027-01");
+    expect(periodoDeFecha("2027-01-26", navidad).mes).toBe("2027-01");
+    expect(periodoDeFecha("2027-01-27", navidad).mes).toBe("2027-02");
+  });
+
+  test("los vecinos se arman con el mismo calendario, hacia los dos lados", () => {
+    const enero = periodoDe("2027-01", navidad);
+    expect(periodoVecino(enero, -1)).toEqual(periodoDe("2026-12", navidad));
+    expect(periodoVecino(periodoVecino(enero, 3), -3)).toEqual(enero);
+  });
+
+  test("tambien si llego despues", () => {
+    const tarde: Calendario = { diaInicio: 27, inicios: [{ mes: "2027-01", desde: "2026-12-30" }] };
+    expect(periodoDe("2026-12", tarde).hasta).toBe("2026-12-29");
+    expect(periodoDeFecha("2026-12-28", tarde).mes).toBe("2026-12");
+  });
+
+  test("uno anotado con otro dia de inicio, que ahora queda muy lejos, no cuenta", () => {
+    expect(limitesDelInicio("2027-01", 27)).toEqual({ minimo: "2026-12-17", maximo: "2027-01-06" });
+    expect(inicioDeSiempre("2027-01", 27)).toBe("2026-12-27");
+    expect(periodoDe("2027-01", { ...navidad, diaInicio: 15 })).toMatchObject({ desde: "2027-01-15", hasta: "2027-02-14" });
+  });
+
+  test("con cualquier dia y moviendo meses seguidos, no quedan huecos ni dias repetidos", () => {
+    for (const dia of [1, 5, 15, 16, 27, 31]) {
+      const inicios = Array.from({ length: 14 }, (_, i) => {
+        const mes = sumarMeses("2026-10", i);
+        const { minimo, maximo } = limitesDelInicio(mes, dia);
+        return { mes, desde: i % 2 === 0 ? minimo : maximo };
+      });
+      const calendario = { diaInicio: dia, inicios };
+      let actual = periodoDe("2026-08", calendario);
+      for (let i = 0; i < 18; i++) {
+        const siguiente = periodoVecino(actual, 1);
+        expect(siguiente.desde, `dia ${dia}, ${actual.mes}`).toBe(sumarDias(actual.hasta, 1));
+        expect(actual.dias, `dia ${dia}, ${actual.mes}`).toBeGreaterThan(0);
+        actual = siguiente;
+      }
+      for (let i = 0; i < 400; i++) {
+        const fecha = sumarDias("2026-10-01", i);
+        expect(enPeriodo(fecha, periodoDeFecha(fecha, calendario)), `${fecha} con dia ${dia}`).toBe(true);
+      }
+    }
+  });
+
+  test("el mes calendario muestra sus fechas solo si alguno se movio", () => {
+    expect(esMesCalendario(periodoDe("2026-10"))).toBe(true);
+    expect(esMesCalendario(periodoDe("2026-10", 27))).toBe(false);
+    const movido: Calendario = { diaInicio: 1, inicios: [{ mes: "2026-11", desde: "2026-10-30" }] };
+    expect(esMesCalendario(periodoDe("2026-10", movido))).toBe(false);
+    expect(esMesCalendario(periodoDe("2026-11", movido))).toBe(false);
+    expect(esMesCalendario(periodoDe("2026-12", movido))).toBe(true);
   });
 });
 

@@ -1,4 +1,5 @@
 import { formatearCLP } from "@/lib/dinero";
+import { diasEntre } from "@/lib/periodo";
 import type { ProveedorDeCorreo } from "./correos-registrados";
 import type { ResultadoDeLlegada } from "./buzon";
 
@@ -156,6 +157,26 @@ function cuantos(n: number, uno: string, varios: string): string {
   return `${n} ${n === 1 ? uno : varios}`;
 }
 
+/** Cada cuantos dias se recuerda lo que espera en «Por revisar», si no hay nada mas que contar. */
+export const DIAS_ENTRE_RECORDATORIOS = 7;
+
+/**
+ * Si hoy toca mandar el resumen. Lo que se anoto ayer y las cuentas que
+ * vencen son noticias del dia. Lo que espera en «Por revisar» es lo mismo que
+ * ayer: solo, se recuerda una vez por semana. Con 260 esperando, mandarlo
+ * cada mañana era repetir el mismo correo un mes entero.
+ */
+export function tocaElResumen(
+  datos: Pick<DatosDelResumen, "gastosDeAyer" | "porRevisar" | "cuentasPorVencer">,
+  /** El dia del ultimo que se le mando a esta persona, "AAAA-MM-DD". */
+  ultimo: string | null,
+  hoy: string,
+): boolean {
+  if (datos.gastosDeAyer.length > 0 || datos.cuentasPorVencer.length > 0) return true;
+  if (datos.porRevisar === 0) return false;
+  return ultimo === null || diasEntre(ultimo, hoy) >= DIAS_ENTRE_RECORDATORIOS;
+}
+
 /**
  * El correo del resumen diario, o null si no hay nada que contar: sin
  * gastos de ayer, nada por revisar y ninguna cuenta por vencer, no se manda
@@ -204,7 +225,7 @@ export function armarResumenDiario(datos: DatosDelResumen): CorreoDelResumen | n
   }
 
   const saludo = datos.nombre ? `Hola, ${datos.nombre}:` : "Hola:";
-  const pie = "Este resumen te llega cada mañana. Lo puedes apagar en Luka, en Hogar.";
+  const pie = "Este resumen te llega cuando hay algo nuevo que contar. Lo puedes apagar en Luka, en Hogar.";
 
   const texto = [
     saludo,

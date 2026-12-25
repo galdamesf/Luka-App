@@ -1,15 +1,15 @@
 import type { PrismaClient } from "@prisma/client";
 import { prisma } from "@/lib/prisma";
-import { fechaDesdeISO, hoyISO } from "@/lib/fecha";
+import { fechaDesdeISO, hoyISO, isoDesdeFecha } from "@/lib/fecha";
 import { periodoDeFecha, sumarDias } from "@/lib/periodo";
 import { enviarCorreoDelEntorno, type EnviarCorreo } from "@/lib/correo";
 import { urlDeLuka } from "@/lib/automatico";
 import { BANCOS, bancoConocido, bancoDelComprobante, mismoBanco } from "@/dominio/bancos";
 import { BANCOS_CON_CARTOLA, PISTA_DE_LA_CLAVE } from "@/dominio/cartolas";
 import { fechaDeVencimiento, resumirCuentas } from "@/dominio/cuentas";
-import { armarResumenDiario, pruebaQueLlega, type DatosDelResumen } from "@/dominio/conectar";
+import { armarResumenDiario, pruebaQueLlega, tocaElResumen, type DatosDelResumen } from "@/dominio/conectar";
 import type { ResultadoDeLlegada } from "@/dominio/buzon";
-import { leerAjustes } from "./ajustes";
+import { leerCalendario } from "./ajustes";
 import { listarCuentasDelMes, regenerarMensuales } from "./cuentas";
 
 /**
@@ -158,8 +158,7 @@ type DatosDelHogar = Omit<DatosDelResumen, "nombre" | "url">;
 export async function datosDelResumen(hogarId: string, { db = prisma, hoy }: { db?: Db; hoy: string }): Promise<DatosDelHogar> {
   const ayer = sumarDias(hoy, -1);
   const manana = sumarDias(hoy, 1);
-  const { diaInicioMes } = await leerAjustes(hogarId, db);
-  const periodo = periodoDeFecha(hoy, diaInicioMes);
+  const periodo = periodoDeFecha(hoy, await leerCalendario(hogarId, db));
   // Las cuentas mensuales del mes, por si nadie abrio el panel todavia.
   await regenerarMensuales(hogarId, periodo.mes, db);
 
@@ -188,7 +187,7 @@ export async function datosDelResumen(hogarId: string, { db = prisma, hoy }: { d
 
 export type ResultadoDelResumen = {
   enviados: number;
-  /** Los que no tenian nada que contar. */
+  /** Los que no tenian nada nuevo que contar. */
   sinNovedad: number;
   fallidos: number;
 };
@@ -197,7 +196,8 @@ export type ResultadoDelResumen = {
  * Manda el resumen del dia a cada persona que lo quiere y ya entro a Luka,
  * uno por dia: el dia se reserva antes de mandarlo, asi que si la tarea
  * programada corre dos veces, la segunda no lo repite. Si el envio falla, se
- * libera para la proxima.
+ * libera para la proxima. Los dias en que lo unico es lo que ya esperaba en
+ * «Por revisar» no se manda, salvo una vez por semana (tocaElResumen).
  */
 export async function enviarResumenesDiarios({
   db = prisma,
@@ -225,7 +225,8 @@ export async function enviarResumenesDiarios({
       delHogar.set(miembro.hogarId, datos);
     }
     const nombre = miembro.nombre?.trim().split(/\s+/)[0] || null;
-    const correo = armarResumenDiario({ ...datos, nombre, url });
+    const ultimo = miembro.resumenEnviadoEl === null ? null : isoDesdeFecha(miembro.resumenEnviadoEl);
+    const correo = tocaElResumen(datos, ultimo, hoy) ? armarResumenDiario({ ...datos, nombre, url }) : null;
     if (correo === null) {
       resultado.sinNovedad += 1;
       continue;

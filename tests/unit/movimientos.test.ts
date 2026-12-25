@@ -493,7 +493,7 @@ describe("la revision de cada movimiento", () => {
     gastos: [],
     categoriasActivas: new Set(["super", "luz"]),
     pendientes: [],
-    diaInicioMes: 1,
+    calendario: 1,
     ...cambios,
   });
   const compra = (cambios: Partial<DatosDeMovimiento> = {}) => ({ ...deLectura(lectura(), []), ...cambios });

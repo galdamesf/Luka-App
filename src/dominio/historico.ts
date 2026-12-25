@@ -1,5 +1,5 @@
 import { isoDesdeFecha, mesDesdeFecha, sumarMeses } from "@/lib/fecha";
-import { periodoDeFecha } from "@/lib/periodo";
+import { periodoDeFecha, type Calendario } from "@/lib/periodo";
 import { ingresosDelMes } from "./sueldos";
 import type { PuntoMes } from "./estadisticas";
 
@@ -41,8 +41,8 @@ export function armarSerie(
   cantidadMeses: number,
   gastosPorDia: readonly GastoPorDia[],
   sueldos: readonly SueldoVigencia[],
-  /** Dia en que empieza cada mes de gastos. 1 es el mes calendario. */
-  diaInicio = 1,
+  /** Cuando empieza cada mes de gastos. 1 es el mes calendario. */
+  calendario: number | Calendario = 1,
 ): PuntoMes[] {
   const gastoPorMes = new Map<string, number>();
   for (const fila of gastosPorDia) {
@@ -50,7 +50,7 @@ export function armarSerie(
     // 1 se iria al mes anterior y el gasto se contaria en el mes equivocado.
     // Despues se busca el periodo de esa fecha: con dia 27, el 2 de
     // noviembre suma en octubre.
-    const mes = periodoDeFecha(isoDesdeFecha(fila.fecha), diaInicio).mes;
+    const mes = periodoDeFecha(isoDesdeFecha(fila.fecha), calendario).mes;
     gastoPorMes.set(mes, (gastoPorMes.get(mes) ?? 0) + fila.monto);
   }
 

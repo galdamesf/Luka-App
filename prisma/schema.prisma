@@ -54,6 +54,8 @@ model Hogar {
   presupuestos Presupuesto[]
   ahorros      Ahorro[]
   ajustes      Ajustes?
+  /// Los meses que empezaron otro dia, no el de siempre.
+  iniciosDeMes InicioDeMes[]
   /// El codigo pendiente para borrar el hogar, si el dueno pidio uno.
   codigoDeBorrado CodigoDeBorrado?
   /// Lo que llega de los comprobantes de los bancos y las tiendas.
@@ -475,6 +477,23 @@ model Ajustes {
   hogar Hogar @relation(fields: [hogarId], references: [id], onDelete: Restrict)
 
   @@map("ajustes")
+}
+
+/// Un mes que empezo otro dia: el sueldo llego antes (o despues) del dia de
+/// siempre, por un feriado. Solo la excepcion: sin fila, el mes empieza el
+/// `diaInicioMes` del hogar. El mes anterior termina el dia antes.
+model InicioDeMes {
+  hogarId  String   @map("hogar_id")
+  /// El mes, guardado como su dia 1.
+  mes      DateTime @db.Date
+  /// El dia en que empezo de verdad.
+  desde    DateTime @db.Date
+  creadoEn DateTime @default(now()) @map("creado_en")
+
+  hogar Hogar @relation(fields: [hogarId], references: [id], onDelete: Restrict)
+
+  @@id([hogarId, mes])
+  @@map("inicios_de_mes")
 }
 
 // ---------------------------------------------------------------------------

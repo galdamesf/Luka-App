@@ -1,5 +1,5 @@
 import { prisma } from "@/lib/prisma";
-import { periodoDe, rangoDelPeriodo } from "@/lib/periodo";
+import { periodoDe, rangoDelPeriodo, type Calendario } from "@/lib/periodo";
 import { armarSerie, ventanaDeMeses, type SueldoVigencia } from "@/dominio/historico";
 import type { PuntoMes } from "@/dominio/estadisticas";
 import type { ClienteDb } from "./gastos";
@@ -21,15 +21,15 @@ export async function serieHistorica(
   mesFinal: string,
   cantidadMeses = 12,
   db: ClienteDb = prisma,
-  /** Dia en que empieza cada mes de gastos. 1 es el mes calendario. */
-  diaInicio = 1,
+  /** Cuando empieza cada mes de gastos. 1 es el mes calendario. */
+  calendario: number | Calendario = 1,
 ): Promise<PuntoMes[]> {
   const ventana = ventanaDeMeses(mesFinal, cantidadMeses);
 
   // Rango semiabierto [inicio, fin): desde el primer dia del periodo mas
   // antiguo hasta el dia siguiente al ultimo del mas nuevo.
-  const { desde } = rangoDelPeriodo(periodoDe(ventana[0] as string, diaInicio));
-  const { hasta } = rangoDelPeriodo(periodoDe(ventana.at(-1) as string, diaInicio));
+  const { desde } = rangoDelPeriodo(periodoDe(ventana[0] as string, calendario));
+  const { hasta } = rangoDelPeriodo(periodoDe(ventana.at(-1) as string, calendario));
 
   // Se agrupa por fecha exacta y no por mes porque Prisma no sabe hacer
   // date_trunc; agrupar por dia deja a lo mas ~365 filas que se suman aqui.
@@ -53,6 +53,6 @@ export async function serieHistorica(
       monto: f._sum.monto ?? 0,
     })),
     sueldos as SueldoVigencia[],
-    diaInicio,
+    calendario,
   );
 }

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { prisma } from "@/lib/prisma";
 import { fechaDesdeISO, hoyISO, isoDesdeFecha, mesDesdeFecha, rangoDelMesISO, sumarMeses } from "@/lib/fecha";
-import { periodoDeFecha, sumarDias } from "@/lib/periodo";
+import { periodoDeFecha, sumarDias, type Calendario } from "@/lib/periodo";
 import { cuotaEnMes } from "@/dominio/balance";
 import { bancoDelComprobante, cuentaDelMovimiento, cuentaQueSeAprende, nombreDeLaCuenta } from "@/dominio/bancos";
 import type { Bandeja, ItemDejadoFuera, ItemPorRevisar, ReglaPosible } from "@/dominio/bandeja";
@@ -26,6 +26,7 @@ import {
   type GastoParaComparar,
   type PendientesDelMes,
 } from "@/dominio/movimientos";
+import { leerCalendario } from "./ajustes";
 import { pagarCuentaEn, revertirPagoEn } from "./cuentas";
 import { pagarCuotaEn, revertirCuotaEn } from "./deudas";
 
@@ -205,6 +206,7 @@ export async function registrarMovimiento(
           tieneJuntado: c.juntados.some((j) => j.cartolaId === null),
           tieneJuntadoDeCartola: c.juntados.some((j) => j.cartolaId !== null),
         })),
+        cuentas,
       );
 
       const base = { hogarId, huella: entrada.huella, recibidoEn: entrada.recibidoEn, ...columnas(datos), ...delBuzon };
@@ -329,7 +331,7 @@ async function contextoDeRevision(
   hogarId: string,
   filas: readonly { fecha: Date; monto: number; moneda: string }[],
   hoy: string,
-  diaInicioMes: number,
+  calendario: number | Calendario,
   db: Db,
 ): Promise<{ base: Omit<ContextoDeRevision, "pendientes">; pendientesDe: (fecha: string) => PendientesDelMes[] }> {
   const fechas = filas.map((f) => isoDesdeFecha(f.fecha)).sort();
@@ -339,7 +341,7 @@ async function contextoDeRevision(
 
   /** El mes de gastos de una fecha, y el anterior. */
   const mesesDe = (fecha: string) => {
-    const mes = periodoDeFecha(fecha, diaInicioMes).mes;
+    const mes = periodoDeFecha(fecha, calendario).mes;
     return [mes, sumarMeses(mes, -1)];
   };
   const meses = [...new Set(fechas.flatMap(mesesDe))];
@@ -409,7 +411,7 @@ async function contextoDeRevision(
       reglas,
       gastos: [...gastos.values()],
       categoriasActivas: new Set(categorias.map((c) => c.id)),
-      diaInicioMes,
+      calendario,
     },
     pendientesDe: (fecha) =>
       mesesDe(fecha).map((mes) => ({
@@ -429,7 +431,7 @@ async function contextoDeRevision(
  */
 export async function leerBandeja(
   hogarId: string,
-  { hoy = hoyISO(), diaInicioMes = 1 }: { hoy?: string; diaInicioMes?: number } = {},
+  { hoy = hoyISO(), calendario = 1 }: { hoy?: string; calendario?: number | Calendario } = {},
   db: Db = prisma,
 ): Promise<Bandeja> {
   const desde = new Date(fechaDesdeISO(hoy).getTime() - DIAS_DE_ACTIVIDAD * DIA_MS);
@@ -462,7 +464,7 @@ export async function leerBandeja(
   const visible = filas.length > 0 || recientes > 0;
   if (filas.length === 0) return { porRevisar: [], dejadosFuera, visible };
 
-  const { base, pendientesDe } = await contextoDeRevision(hogarId, filas, hoy, diaInicioMes, db);
+  const { base, pendientesDe } = await contextoDeRevision(hogarId, filas, hoy, calendario, db);
 
   const porRevisar: ItemPorRevisar[] = filas.map((fila) => {
     const fecha = isoDesdeFecha(fila.fecha);
@@ -676,8 +678,8 @@ export async function confirmarMovimiento(
         if (movimiento.cuotas === null || movimiento.moneda !== "CLP") {
           throw new ErrorDeMovimiento("Este movimiento no es una compra en cuotas.");
         }
-        const ajustes = await tx.ajustes.findUnique({ where: { hogarId }, select: { diaInicioMes: true } });
-        const propuesta = propuestaDeDeuda({ ...movimiento, cuotas: movimiento.cuotas, fecha }, ajustes?.diaInicioMes ?? 1);
+        const calendario = await leerCalendario(hogarId, tx);
+        const propuesta = propuestaDeDeuda({ ...movimiento, cuotas: movimiento.cuotas, fecha }, calendario);
         const deuda = await tx.deuda.create({
           data: {
             hogarId,

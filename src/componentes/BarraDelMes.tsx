@@ -1,4 +1,5 @@
 import { TRAMOS_SUELDO, type PedazoBarra, type ResumenPanel, type Tono } from "@/dominio/panel";
+import { esMesCalendario } from "@/lib/periodo";
 import { Icono } from "./Icono";
 import { fechaCorta, formatearCLP, nombreDelMes, porcentajeLegible } from "./formato";
 
@@ -68,7 +69,7 @@ export function BarraDelMes({ panel, mes, compartido = false }: Props) {
   // Con el mes calendario "dia 29" se entiende solo; si el mes parte el 27,
   // el dia del periodo no calza con el del calendario y va la fecha.
   const hoyLegible =
-    barra.fechaDeHoy !== null && panel.periodo.diaInicio !== 1
+    barra.fechaDeHoy !== null && !esMesCalendario(panel.periodo)
       ? fechaCorta(barra.fechaDeHoy)
       : `día ${barra.diaDeHoy}`;
   const nombre = nombreDelMes(mes).split(" ")[0];

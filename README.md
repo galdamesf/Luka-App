@@ -74,6 +74,16 @@ error a la vista: `isoDesdeFecha` da `2026-10-01` donde los metodos locales dan
 `fecha >= 2026-10-01 AND fecha < 2026-11-01` y no hay que calcular el ultimo dia
 del mes ni preocuparse de febrero.
 
+**Un mes puede empezar otro dia.** El dia de inicio es uno solo (`ajustes`), pero
+si cae en feriado el sueldo llega antes y ese mes parte con el. La excepcion va en
+`inicios_de_mes`, una fila por mes movido, hasta 10 dias antes o despues; el mes
+anterior termina el dia antes. Los gastos no se tocan: siguen con su fecha de
+verdad y cuentan en el mes que les toca. Todo sale de `leerCalendario`
+(`src/datos/ajustes.ts`) y `src/lib/periodo.ts`, asi que el panel, los informes, la
+bandeja y el resumen por correo cortan el mes en el mismo dia. Las cuentas por
+pagar vencen en su fecha de siempre: la luz no se adelanta porque te pagaron antes.
+Se prueba con `npm run test:unit -- periodo` y `npm run test:db -- ajustes`.
+
 **Las categorias no se borran, se desactivan.** La llave foranea es
 `ON DELETE RESTRICT`, asi que una categoria con gastos no se puede eliminar y
 queda historia consistente. Para sacarla de la vista se pone `activa = false`.
@@ -241,7 +251,9 @@ orden en que pasaron: se reconoce por su forma y se ordena siguiendo los saldos.
 Cada fila es un movimiento mas: lo que
 ya llego por correo se reconoce (mismo monto y sentido, hasta 3 dias de
 diferencia, la misma cuenta y, en las transferencias, un nombre en comun) y se
-junta con el, sin duplicarse; la misma cartola dos veces no anota nada la
+junta con el, sin duplicarse. La tarjeta de debito cuenta como su cuenta
+(`sonLaMismaPlata`): Consorcio avisa cada compra con los 4 digitos de la tarjeta
+y la cartola la anota con los de la cuenta; la misma cartola dos veces no anota nada la
 segunda. Para probar con una cartola de verdad, sin el buzon:
 `npm run cartola:probar -- cartolas/cartola.pdf`. La carpeta `cartolas/` no va
 al repositorio, porque lo que pongas ahi tiene tus datos. Para ensenarle a Luka
@@ -276,8 +288,9 @@ Inicio y se lee al
 tiro. El buzon se revisa solo al abrir el panel y cada mañana, con la tarea de
 `vercel.json` (`/api/tareas/diaria`, protegida con `CRON_SECRET`), que ademas
 manda el resumen diario: lo que se anoto ayer, lo que espera en «Por revisar»
-y las cuentas por vencer, uno por dia y solo si hay algo que contar. Se apaga
-en Hogar. En tu computador y en las vistas previas de Vercel el buzon no se
+y las cuentas por vencer, uno por dia y solo si hay algo nuevo que contar. Si lo
+unico es lo que ya esperaba en «Por revisar», se recuerda una vez por semana
+(`tocaElResumen`), no cada mañana. Se apaga en Hogar. En tu computador y en las vistas previas de Vercel el buzon no se
 revisa solo (`BUZON_AUTOMATICO`), para no llevarse los correos de la version
 publicada. Se prueba con
 `npm run test:unit -- conectar contacto` y `npm run test:db -- conectar`.

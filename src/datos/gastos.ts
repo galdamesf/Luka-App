@@ -27,6 +27,7 @@ export type ClienteDb = Pick<
   | "presupuesto"
   | "ahorro"
   | "ajustes"
+  | "inicioDeMes"
   | "$queryRaw"
 >;
 

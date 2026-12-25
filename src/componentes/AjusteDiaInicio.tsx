@@ -1,19 +1,22 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ESTADO_INICIAL, type AccionFormulario, type EstadoFormulario } from "@/dominio/formulario";
-import { DIA_NOMBRE_MES_SIGUIENTE, periodoDeFecha, periodoVecino } from "@/lib/periodo";
+import { DIA_NOMBRE_MES_SIGUIENTE, periodoDeFecha, periodoVecino, type Calendario } from "@/lib/periodo";
 import { AvisoFlotante } from "./AvisoFlotante";
 import { Icono } from "./Icono";
+import { InicioDeUnMes } from "./InicioDeUnMes";
 import { nombreDelMes, rangoCorto } from "./formato";
 
 type Props = {
-  /** El dia guardado hoy, 1 a 31. */
-  diaInicio: number;
+  /** El dia guardado hoy, 1 a 31, y los meses que empezaron otro dia. */
+  calendario: Calendario;
   /** Hoy, "YYYY-MM-DD": la vista previa muestra en que mes estas con cada dia. */
   hoy: string;
   accion: AccionFormulario;
+  /** Mover el inicio de un solo mes. */
+  accionInicio: AccionFormulario;
   /** El dia lo elige el dueno del hogar; los demas lo ven, sin poder cambiarlo. */
   puedeCambiar?: boolean;
 };
@@ -23,16 +26,29 @@ const DIAS = Array.from({ length: 31 }, (_, i) => i + 1);
 /**
  * El boton para elegir en que dia empieza tu mes de gastos, y el dialogo con
  * el selector. Muestra antes de guardar como quedarian este mes y el
- * siguiente, porque "dia 27" solo no dice en que mes quedas hoy.
+ * siguiente, porque "dia 27" solo no dice en que mes quedas hoy. Mas abajo,
+ * en el mismo dialogo, se puede mover un solo mes (InicioDeUnMes).
  */
-export function AjusteDiaInicio({ diaInicio, hoy, accion, puedeCambiar = true }: Props) {
+export function AjusteDiaInicio({ calendario, hoy, accion, accionInicio, puedeCambiar = true }: Props) {
+  const { diaInicio, inicios } = calendario;
   const router = useRouter();
   const [abierto, setAbierto] = useState(false);
   const [dia, setDia] = useState(diaInicio);
   const [estado, enviar, pendiente] = useActionState(accion, ESTADO_INICIAL);
   const atendido = useRef<EstadoFormulario | null>(null);
   const dialogo = useRef<HTMLDialogElement>(null);
-  const [aviso, setAviso] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<{ titulo: string; mensaje: string } | null>(null);
+
+  // Con otro inicio cambia cual es el mes de hoy: se vuelve al panel sin
+  // ?mes= para caer en el que corresponde.
+  const alGuardar = useCallback(
+    (nuevo: { titulo: string; mensaje: string }) => {
+      setAbierto(false);
+      setAviso(nuevo);
+      router.replace("/");
+    },
+    [router],
+  );
 
   useEffect(() => {
     const d = dialogo.current;
@@ -48,14 +64,18 @@ export function AjusteDiaInicio({ diaInicio, hoy, accion, puedeCambiar = true }:
   useEffect(() => {
     if (!estado.ok || atendido.current === estado) return;
     atendido.current = estado;
-    setAbierto(false);
-    setAviso(dia === 1 ? "Tu mes vuelve a ser el mes calendario." : `Tu mes ahora empieza el día ${dia}.`);
-    // Con otro dia de inicio cambia cual es el mes de hoy: se vuelve al panel
-    // sin ?mes= para caer en el que corresponde.
-    router.replace("/");
-  }, [estado, dia, router]);
+    alGuardar({
+      titulo: "Día de inicio guardado",
+      mensaje: dia === 1 ? "Tu mes vuelve a ser el mes calendario." : `Tu mes ahora empieza el día ${dia}.`,
+    });
+  }, [estado, dia, alGuardar]);
 
-  const este = periodoDeFecha(hoy, dia);
+  const alMoverUnMes = useCallback(
+    (mensaje: string) => alGuardar({ titulo: "Inicio del mes guardado", mensaje }),
+    [alGuardar],
+  );
+
+  const este = periodoDeFecha(hoy, { diaInicio: dia, inicios });
   const siguiente = periodoVecino(este, 1);
   const [nombreEste] = nombreDelMes(este.mes).split(" ");
   const [nombreSiguiente] = nombreDelMes(siguiente.mes).split(" ");
@@ -182,9 +202,12 @@ export function AjusteDiaInicio({ diaInicio, hoy, accion, puedeCambiar = true }:
             </p>
           )}
         </form>
+
+        {/* Solo abierto: asi parte siempre con el mes y la fecha de ahora. */}
+        {abierto && <InicioDeUnMes calendario={calendario} hoy={hoy} accion={accionInicio} alGuardar={alMoverUnMes} />}
       </dialog>
 
-      <AvisoFlotante titulo="Día de inicio guardado" mensaje={aviso} alCerrar={() => setAviso(null)} />
+      <AvisoFlotante titulo={aviso?.titulo ?? ""} mensaje={aviso?.mensaje ?? null} alCerrar={() => setAviso(null)} />
     </>
   );
 }

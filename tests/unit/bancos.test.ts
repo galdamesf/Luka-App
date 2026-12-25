@@ -9,6 +9,7 @@ import {
   nombreDeLaCuenta,
   remitentesConocidos,
   remitentesParaLaRegla,
+  sonLaMismaPlata,
   type CuentaBancariaDelHogar,
   type CuentaParaElegir,
 } from "@/dominio/bancos";
@@ -170,6 +171,26 @@ describe("a que cuenta o tarjeta va cada movimiento", () => {
     const cuentas = [cuenta({ id: "corriente" }), cuenta({ id: "visa", tipo: "TARJETA_CREDITO" })];
     const pago = { tipo: "PAGO_TARJETA" as const, medioPago: null, ultimos4: "5678" };
     expect(cuentaDelMovimiento(pago, "Santander", cuentas, "yo")).toBe("corriente");
+  });
+});
+
+describe("cuando dos son la misma plata", () => {
+  const una = (id: string, tipo: CuentaParaElegir["tipo"], banco = "Consorcio") => ({ id, tipo, banco });
+
+  test("la tarjeta de debito y la cuenta del mismo banco, en cualquier orden", () => {
+    for (const tipo of ["CUENTA_CORRIENTE", "CUENTA_VISTA", "CUENTA_AHORRO", "CUENTA"] as const) {
+      expect(sonLaMismaPlata(una("a", "TARJETA_DEBITO"), una("b", tipo, "Banco Consorcio")), tipo).toBe(true);
+      expect(sonLaMismaPlata(una("b", tipo), una("a", "TARJETA_DEBITO")), tipo).toBe(true);
+    }
+  });
+
+  test("no si son de otro banco, si es la de credito o si son dos cuentas distintas", () => {
+    expect(sonLaMismaPlata(una("a", "TARJETA_DEBITO"), una("b", "CUENTA_CORRIENTE", "Santander"))).toBe(false);
+    expect(sonLaMismaPlata(una("a", "TARJETA_CREDITO"), una("b", "CUENTA_CORRIENTE"))).toBe(false);
+    expect(sonLaMismaPlata(una("a", "TARJETA_PREPAGO"), una("b", "CUENTA_CORRIENTE"))).toBe(false);
+    expect(sonLaMismaPlata(una("a", "CUENTA_VISTA"), una("b", "CUENTA_CORRIENTE"))).toBe(false);
+    expect(sonLaMismaPlata(una("a", "TARJETA_DEBITO"), una("b", "TARJETA_DEBITO"))).toBe(false);
+    expect(sonLaMismaPlata(una("a", "TARJETA_CREDITO"), una("a", "TARJETA_CREDITO"))).toBe(true);
   });
 });
 

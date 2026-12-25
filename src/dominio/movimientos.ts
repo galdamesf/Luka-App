@@ -1,6 +1,6 @@
 import { sumarMeses } from "@/lib/fecha";
-import { diasEntre, periodoDeFecha } from "@/lib/periodo";
-import { mismoBanco, type TipoCuentaBancaria } from "./bancos";
+import { diasEntre, periodoDeFecha, type Calendario } from "@/lib/periodo";
+import { mismoBanco, sonLaMismaPlata, type CuentaParaElegir, type TipoCuentaBancaria } from "./bancos";
 import type { LecturaLeida, Moneda, TipoMovimiento } from "./comprobantes/tipos";
 import { CUOTAS_MAXIMAS, type MedioPago } from "./esquemas";
 
@@ -290,20 +290,32 @@ export function nombresEnComun(a: string | undefined, b: string | undefined): nu
   return comunes;
 }
 
+/** Las cuentas del hogar, para saber que una tarjeta de debito saca de su cuenta. */
+export type CuentasParaJuntar = readonly Pick<CuentaParaElegir, "id" | "banco" | "tipo">[];
+
+/** Si dos movimientos salieron de la misma cuenta. Sin saber alguna de las dos, puede ser. */
+function deLaMismaCuenta(a: MovimientoParaJuntar, b: MovimientoParaJuntar, cuentas: CuentasParaJuntar): boolean {
+  const idA = a.cuentaBancariaId ?? null;
+  const idB = b.cuentaBancariaId ?? null;
+  if (idA === null || idB === null || idA === idB) return true;
+  const cuentaA = cuentas.find((c) => c.id === idA);
+  const cuentaB = cuentas.find((c) => c.id === idB);
+  return cuentaA !== undefined && cuentaB !== undefined && sonLaMismaPlata(cuentaA, cuentaB);
+}
+
 /**
  * Si una fila de la cartola y un movimiento que llego por correo son el
  * mismo: mismo monto, moneda y lado, a lo mas tres dias de distancia, de la
- * misma cuenta si los dos la saben, y de tipos que calzan. Entre personas
+ * misma cuenta si los dos la saben (la tarjeta de debito es la de su cuenta:
+ * ver sonLaMismaPlata), y de tipos que calzan. Entre personas
  * (una transferencia), ademas, con el nombre en comun si los dos lo dicen:
  * dos transferencias iguales el mismo dia pueden ser a dos personas.
  */
-function calzaConLaFila(fila: MovimientoParaJuntar, otro: MovimientoParaJuntar): boolean {
+function calzaConLaFila(fila: MovimientoParaJuntar, otro: MovimientoParaJuntar, cuentas: CuentasParaJuntar): boolean {
   if (fila.sentido !== otro.sentido || fila.sentido === "NINGUNO") return false;
   if (fila.moneda !== otro.moneda || fila.monto !== otro.monto) return false;
   if (Math.abs(diasEntre(fila.fecha, otro.fecha)) > DIAS_PARA_CARTOLA) return false;
-  const cuentaFila = fila.cuentaBancariaId ?? null;
-  const cuentaOtro = otro.cuentaBancariaId ?? null;
-  if (cuentaFila !== null && cuentaOtro !== null && cuentaFila !== cuentaOtro) return false;
+  if (!deLaMismaCuenta(fila, otro, cuentas)) return false;
   if (!CALZA_CON_LA_CARTOLA[fila.tipo].includes(otro.tipo)) return false;
   const entrePersonas = ENTRE_PERSONAS.includes(fila.tipo) && ENTRE_PERSONAS.includes(otro.tipo) && !otro.sinDetalle;
   if (entrePersonas && palabrasQueDistinguen(fila.comercio).size > 0 && palabrasQueDistinguen(otro.comercio).size > 0) {
@@ -332,10 +344,14 @@ function esAvisoDeCuenta(movimiento: Pick<MovimientoParaJuntar, "tipo" | "sinDet
  * Dos transferencias iguales el mismo dia no se juntan: pueden ser dos pagos
  * de verdad (a dos personas, por lo mismo).
  */
-export function sonLaMismaCompra(a: MovimientoParaJuntar, b: MovimientoParaJuntar): boolean {
+export function sonLaMismaCompra(
+  a: MovimientoParaJuntar,
+  b: MovimientoParaJuntar,
+  cuentas: CuentasParaJuntar = [],
+): boolean {
   if (esDeCartola(a) || esDeCartola(b)) {
-    if (!esDeCartola(a)) return calzaConLaFila(b, a);
-    if (!esDeCartola(b)) return calzaConLaFila(a, b);
+    if (!esDeCartola(a)) return calzaConLaFila(b, a, cuentas);
+    if (!esDeCartola(b)) return calzaConLaFila(a, b, cuentas);
     // Dos cartolas de la misma cuenta que se traslapan (otra version del
     // mismo PDF): la misma fila, el mismo dia.
     return (
@@ -389,14 +405,18 @@ export type Pareja = {
  * cuenta: si alguien descarto el aviso esperando el comprobante, el
  * comprobante tiene que aparecer.
  */
-export function elegirPareja(nuevo: MovimientoParaJuntar, candidatos: readonly CandidatoParaJuntar[]): Pareja | null {
+export function elegirPareja(
+  nuevo: MovimientoParaJuntar,
+  candidatos: readonly CandidatoParaJuntar[],
+  cuentas: CuentasParaJuntar = [],
+): Pareja | null {
   const deCartola = esDeCartola(nuevo);
   const posibles = candidatos
     .filter((c) => {
       if (deCartola) return ESTADOS_QUE_JUNTAN_CON_CARTOLA.includes(c.estado) && !c.tieneJuntadoDeCartola;
       return ESTADOS_QUE_JUNTAN.includes(c.estado) && !c.tieneJuntado;
     })
-    .filter((c) => sonLaMismaCompra(nuevo, c))
+    .filter((c) => sonLaMismaCompra(nuevo, c, cuentas))
     .sort((x, y) => {
       // Con una fila de cartola, primero el que se llama igual.
       const porNombre =
@@ -655,13 +675,13 @@ export type PropuestaDeDeuda = {
  */
 export function propuestaDeDeuda(
   movimiento: { comercio: string; monto: number; cuotas: number; fecha: string },
-  diaInicioMes = 1,
+  calendario: number | Calendario = 1,
 ): PropuestaDeDeuda {
   return {
     nombre: movimiento.comercio.slice(0, 80),
     cuotas: movimiento.cuotas,
     montoCuota: Math.round(movimiento.monto / movimiento.cuotas),
-    primeraCuota: sumarMeses(periodoDeFecha(movimiento.fecha, diaInicioMes).mes, 1),
+    primeraCuota: sumarMeses(periodoDeFecha(movimiento.fecha, calendario).mes, 1),
   };
 }
 
@@ -728,7 +748,8 @@ export type ContextoDeRevision = {
    * anterior: si en su mes no calza nada, puede ser una cuenta pagada tarde.
    */
   pendientes: readonly PendientesDelMes[];
-  diaInicioMes: number;
+  /** Cuando empieza cada mes de gastos del hogar. */
+  calendario: number | Calendario;
 };
 
 /**
@@ -761,7 +782,7 @@ export function revisar(movimiento: MovimientoPorRevisar, contexto: ContextoDeRe
   if (movimiento.cuotas !== null && movimiento.moneda === "CLP" && movimiento.sentido === "GASTO") {
     propuesta = {
       como: "deuda",
-      deuda: propuestaDeDeuda({ ...movimiento, cuotas: movimiento.cuotas }, contexto.diaInicioMes),
+      deuda: propuestaDeDeuda({ ...movimiento, cuotas: movimiento.cuotas }, contexto.calendario),
     };
   } else if (parecido !== null) {
     propuesta = { como: "mismo-gasto", gasto: parecido };
