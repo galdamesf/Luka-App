@@ -4,7 +4,7 @@ import { armarReporteSemanal } from "@/dominio/reporte-semanal";
 import { esquemaMes } from "@/dominio/esquemas";
 import { hoyISO } from "@/lib/fecha";
 import { periodoDe } from "@/lib/periodo";
-import { leerAjustes } from "@/datos/ajustes";
+import { leerCalendario } from "@/datos/ajustes";
 import { generarPdfReporteSemanal, nombreArchivoReporte } from "@/lib/pdf-reporte-semanal";
 
 export const dynamic = "force-dynamic";
@@ -31,8 +31,7 @@ export async function GET(peticion: Request) {
 
   // El mismo corte de mes que el dashboard: con dia 27, noviembre va del 27
   // de octubre al 26 de noviembre.
-  const { diaInicioMes } = await leerAjustes(hogar.hogarId);
-  const periodo = periodoDe(mes.data, diaInicioMes);
+  const periodo = periodoDe(mes.data, await leerCalendario(hogar.hogarId));
   const gastos = await listarGastosDelMes(hogar.hogarId, periodo);
   const reporte = armarReporteSemanal(gastos, periodo, semana, hoyISO());
   if (reporte === null) return new Response("Esa semana no existe en el mes.", { status: 404 });

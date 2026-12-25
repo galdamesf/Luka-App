@@ -163,6 +163,18 @@ export const GUIA: readonly SeccionGuia[] = [
           "Los meses que no tienen ese día empiezan en su último día. Si eliges el 31, en febrero tu mes empieza el 28 (o el 29).",
       },
       {
+        titulo: "Cuando el sueldo llega otro día",
+        texto: [
+          "Si tu día de pago cae en feriado, el sueldo puede llegar antes. Ese mes puedes partirlo el día en que llegó, sin cambiar los demás: si el sueldo del 27 de diciembre llegó el 24, enero va del 24 de diciembre al 26 de enero, y diciembre termina el 23.",
+          "Los gastos no cambian de fecha. Los que hiciste desde ese día pasan solos al mes nuevo, en el panel y en los informes.",
+        ],
+        pasos: [
+          "Toca «Mes desde el día…» y baja hasta «¿Un mes te pagaron otro día?».",
+          "Elige el mes y el día en que empezó: hasta 10 días antes o después del de siempre.",
+          "Revisa cómo quedan los dos meses y toca «Mover este mes». Con «Volver al…» lo dejas como siempre.",
+        ],
+      },
+      {
         titulo: "Anotar un gasto desde cualquier parte",
         texto: [
           "El botón «Registrar gasto» abre el mismo formulario de la sección 03 en una ventana. Al guardar, se cierra solo y aparece el aviso «Gasto registrado». Con «Esc» o la X la cierras sin guardar.",

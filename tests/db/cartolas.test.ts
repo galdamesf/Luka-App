@@ -269,6 +269,82 @@ describe("leer la cartola", () => {
     expect(filas.filter((f) => f.estado === "IGNORADO").map((f) => f.tipo).sort()).toEqual(["ABONO", "ABONO", "GIRO"]);
   });
 
+  describe("Consorcio: los avisos traen la tarjeta de debito, y la cartola, su cuenta", () => {
+    /** Una compra avisada por correo, como la deja el buzon: Luka aprende la tarjeta sola. */
+    const avisoDeCompra = (monto: number, fecha: string, comercio: string) => {
+      huellas += 1;
+      return registrarMovimiento(
+        HOGAR_INICIAL,
+        {
+          huella: huellas.toString(16).padStart(64, "0"),
+          lectura: {
+            ok: true, tipo: "COMPRA", sentido: "gasto", monto, moneda: "CLP", fecha, comercio,
+            fuente: "Aviso de compra de Consorcio", via: "plantilla", plantilla: "consorcio/compra", medioPago: "DEBITO", ultimos4: "4821",
+          },
+          recibidoEn: new Date(`${fecha}T15:00:00Z`),
+          miembroId: yo,
+          reenviadoPor: "camila@ejemplo.cl",
+          remitente: "mensajes@bancoconsorcio.cl",
+        },
+        prisma,
+      );
+    };
+    const cartolaCon = async (filas: consorcio.FilaDeEjemplo[]) =>
+      leerCartolaEnPdf(
+        HOGAR_INICIAL,
+        {
+          pdf: await consorcio.pdfDeEjemplo({
+            desde: "01/10/2026", hasta: "31/10/2026", saldoInicial: 500_000, filas: consorcio.conSaldos(500_000, filas),
+          }),
+          miembroId: yo,
+        },
+        opciones(),
+      );
+
+    beforeEach(async () => {
+      await prisma.cuentaBancaria.create({
+        data: { hogarId: HOGAR_INICIAL, miembroId: yo, banco: "Consorcio", tipo: "CUENTA_CORRIENTE", ultimos4: "2345" },
+      });
+    });
+
+    test("la misma compra no queda dos veces: se junta con su aviso", async () => {
+      const express = await avisoDeCompra(18_598, "2026-10-29", "EXPRESS GRECIA SANTIAGO");
+      const lider = await avisoDeCompra(12_157, "2026-10-28", "HIP LIDER MACUL SANTIAGO");
+      expect(await prisma.cuentaBancaria.count({ where: { banco: "Consorcio" } })).toBe(2);
+
+      const leida = await cartolaCon([
+        { fecha: "28/10/2026", glosa: "COMPRAS POS HIP LIDER MA", cargo: 12_157 },
+        { fecha: "29/10/2026", glosa: "COMPRAS POS EXPRESS GREC", cargo: 18_598 },
+        { fecha: "30/10/2026", glosa: "COMPRAS POS OPALINE PLAZ", cargo: 12_290 },
+      ]);
+      expect(leida).toMatchObject({ ok: true, cartola: { filas: 3, nuevas: 1, yaEstaban: 2 } });
+
+      // Queda a la vista el aviso, que trae el comercio entero, y lo que no tuvo aviso.
+      const { porRevisar } = await leerBandeja(HOGAR_INICIAL, { hoy: "2026-11-01" }, prisma);
+      expect(porRevisar.map((m) => m.comercio).sort()).toEqual(["EXPRESS GRECIA SANTIAGO", "HIP LIDER MACUL SANTIAGO", "OPALINE PLAZ"]);
+      const juntadas = await prisma.movimiento.findMany({ where: { estado: "JUNTADO" }, select: { juntadoConId: true } });
+      expect(juntadas.map((m) => m.juntadoConId).sort()).toEqual([express.id, lider.id].sort());
+    });
+
+    test("si el aviso ya se confirmo, la cartola no lo trae de vuelta", async () => {
+      const { id } = await avisoDeCompra(18_598, "2026-10-29", "EXPRESS GRECIA SANTIAGO");
+      await prisma.movimiento.update({ where: { id }, data: { estado: "CONFIRMADO", destino: "GASTO_NUEVO" } });
+      expect(await cartolaCon([{ fecha: "29/10/2026", glosa: "COMPRAS POS EXPRESS GREC", cargo: 18_598 }])).toMatchObject({
+        ok: true,
+        cartola: { nuevas: 0, yaEstaban: 1 },
+      });
+      expect((await leerBandeja(HOGAR_INICIAL, { hoy: "2026-11-01" }, prisma)).porRevisar).toEqual([]);
+    });
+
+    test("dos compras iguales el mismo dia, con sus dos avisos, siguen siendo dos", async () => {
+      await avisoDeCompra(700, "2026-10-30", "PAYSCAN Arcappi HUECHURABA");
+      await avisoDeCompra(700, "2026-10-30", "PAYSCAN Arcappi HUECHURABA");
+      const fila = { fecha: "30/10/2026", glosa: "COMPRAS POS PAYSCAN* Arc", cargo: 700 };
+      expect(await cartolaCon([fila, { ...fila, numero: "100000000999" }])).toMatchObject({ ok: true, cartola: { nuevas: 0, yaEstaban: 2 } });
+      expect((await leerBandeja(HOGAR_INICIAL, { hoy: "2026-11-01" }, prisma)).porRevisar).toHaveLength(2);
+    });
+  });
+
   test("un archivo que no es una cartola que Luka sepa leer", async () => {
     expect(await leerCartolaEnPdf(HOGAR_INICIAL, { pdf: new TextEncoder().encode("hola"), miembroId: yo }, opciones())).toMatchObject({
       ok: false,

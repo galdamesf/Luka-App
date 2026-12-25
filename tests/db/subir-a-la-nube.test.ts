@@ -74,6 +74,9 @@ async function llenarMac() {
     },
   });
   await mac.ajustes.create({ data: { hogarId: HOGAR_INICIAL, diaInicioMes: 27 } });
+  await mac.inicioDeMes.create({
+    data: { hogarId: HOGAR_INICIAL, mes: fechaDesdeISO("2027-01-01"), desde: fechaDesdeISO("2026-12-24") },
+  });
 
   const super_ = await mac.categoria.create({
     data: { hogarId: HOGAR_INICIAL, nombre: "Supermercado", color: "#15803D", icono: "shopping-cart", esencial: true, orden: 1 },

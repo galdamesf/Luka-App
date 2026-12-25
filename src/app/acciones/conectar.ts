@@ -147,5 +147,5 @@ export async function accionCambiarResumenDiario(_previo: EstadoFormulario, dato
     return fallo(error);
   }
   revalidatePath("/hogar");
-  return LISTO(activo ? "Listo: te llega cada mañana, si hay algo que contar." : "Listo: ya no te llega.");
+  return LISTO(activo ? "Listo: te llega en la mañana, si hay algo nuevo que contar." : "Listo: ya no te llega.");
 }

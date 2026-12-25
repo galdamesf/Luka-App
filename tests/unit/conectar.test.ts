@@ -12,6 +12,7 @@ import {
 } from "@/dominio/bancos";
 import {
   armarResumenDiario,
+  tocaElResumen,
   enlaceDeGmail,
   enlaceParaCrearElFiltro,
   pasoParaConectar,
@@ -231,6 +232,23 @@ describe("el resumen diario por correo", () => {
     const correo = armarResumenDiario({ ...datos, gastosDeAyer: [{ descripcion: '<img src=x onerror="alert(1)">', monto: 1_000 }] })!;
     expect(correo.html).not.toContain("<img");
     expect(correo.html).toContain("&lt;img src=x onerror=&quot;alert(1)&quot;&gt;");
+  });
+
+  test("toca si hay gastos de ayer o cuentas por vencer, aunque ayer tambien haya llegado", () => {
+    const nada = { gastosDeAyer: [], porRevisar: 0, cuentasPorVencer: [] };
+    expect(tocaElResumen(nada, null, "2026-12-25")).toBe(false);
+    expect(tocaElResumen({ ...nada, gastosDeAyer: [{ descripcion: "Pan", monto: 1_200 }] }, "2026-12-24", "2026-12-25")).toBe(true);
+    expect(
+      tocaElResumen({ ...nada, cuentasPorVencer: [{ nombre: "Luz", monto: 32_000, venceHoy: true }] }, "2026-12-24", "2026-12-25"),
+    ).toBe(true);
+  });
+
+  test("lo que solo espera en «Por revisar» se recuerda una vez por semana, no cada mañana", () => {
+    const esperando = { gastosDeAyer: [], porRevisar: 260, cuentasPorVencer: [] };
+    expect(tocaElResumen(esperando, null, "2026-12-25")).toBe(true);
+    expect(tocaElResumen(esperando, "2026-12-24", "2026-12-25")).toBe(false);
+    expect(tocaElResumen(esperando, "2026-12-19", "2026-12-25")).toBe(false);
+    expect(tocaElResumen(esperando, "2026-12-18", "2026-12-25")).toBe(true);
   });
 
   test("con una sola cosa que contar, en singular y sin nombre", () => {

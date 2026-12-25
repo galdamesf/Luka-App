@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { desdeFormData, erroresDe, esquemaDiaInicioFormulario } from "@/dominio/esquemas";
+import { desdeFormData, erroresDe, esquemaDiaInicioFormulario, esquemaInicioDeMesFormulario } from "@/dominio/esquemas";
 import type { EstadoFormulario } from "@/dominio/formulario";
-import { definirDiaInicioMes } from "@/datos/ajustes";
+import { ErrorDeInicio, definirDiaInicioMes, definirInicioDeMes } from "@/datos/ajustes";
 import { hogarActual } from "@/lib/hogar-actual";
 import { puedeCambiarDiaDeInicio } from "@/dominio/hogar";
 
@@ -35,4 +35,30 @@ export async function accionDefinirDiaInicio(
   // Cambia el corte de todos los meses: dashboard, informes y reportes.
   revalidatePath("/", "layout");
   return { ok: true, mensaje: "Día de inicio guardado.", errores: {} };
+}
+
+/** Un mes suelto que empezo otro dia, porque el sueldo llego antes o despues. */
+export async function accionDefinirInicioDeMes(
+  _previo: EstadoFormulario,
+  datos: FormData,
+): Promise<EstadoFormulario> {
+  const { hogarId, miembroId, rol } = await hogarActual();
+  const motivo = puedeCambiarDiaDeInicio({ miembroId, rol });
+  if (motivo !== null) return { ok: false, mensaje: motivo, errores: {} };
+
+  const resultado = esquemaInicioDeMesFormulario.safeParse(desdeFormData(datos));
+
+  if (!resultado.success) {
+    return { ok: false, mensaje: "Revisa la fecha.", errores: erroresDe(resultado.error) };
+  }
+
+  try {
+    await definirInicioDeMes(hogarId, resultado.data.mes, resultado.data.desde);
+  } catch (error) {
+    if (error instanceof ErrorDeInicio) return { ok: false, mensaje: error.message, errores: { desde: [error.message] } };
+    return { ok: false, mensaje: "No se pudo guardar. Intenta de nuevo.", errores: {} };
+  }
+
+  revalidatePath("/", "layout");
+  return { ok: true, mensaje: "Inicio del mes guardado.", errores: {} };
 }

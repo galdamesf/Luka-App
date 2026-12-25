@@ -468,6 +468,23 @@ describe("juntar una fila de la cartola con lo que ya estaba", () => {
     expect(sonLaMismaCompra(fila, { ...base, cuentaBancariaId: null })).toBe(true);
   });
 
+  test("la compra avisada con la tarjeta de debito y la fila de su cuenta son la misma; con otra tarjeta, no", () => {
+    const cuentas = [
+      { id: "cuenta-1", banco: "Consorcio", tipo: "CUENTA_CORRIENTE" as const },
+      { id: "debito", banco: "Consorcio", tipo: "TARJETA_DEBITO" as const },
+      { id: "credito", banco: "Consorcio", tipo: "TARJETA_CREDITO" as const },
+      { id: "otro-banco", banco: "BCI", tipo: "TARJETA_DEBITO" as const },
+    ];
+    const compra: MovimientoParaJuntar = { ...fila, tipo: "COMPRA", comercio: "EXPRESS GREC" };
+    const aviso: MovimientoParaJuntar = { ...base, tipo: "COMPRA", comercio: "EXPRESS GRECIA SANTIAGO", ultimos4: "4821" };
+    expect(sonLaMismaCompra(compra, { ...aviso, cuentaBancariaId: "debito" }, cuentas)).toBe(true);
+    expect(sonLaMismaCompra({ ...aviso, cuentaBancariaId: "debito" }, compra, cuentas)).toBe(true);
+    expect(sonLaMismaCompra(compra, { ...aviso, cuentaBancariaId: "credito" }, cuentas)).toBe(false);
+    expect(sonLaMismaCompra(compra, { ...aviso, cuentaBancariaId: "otro-banco" }, cuentas)).toBe(false);
+    // Una cuenta que ya no esta en el hogar no se adivina.
+    expect(sonLaMismaCompra(compra, { ...aviso, cuentaBancariaId: "borrada" }, cuentas)).toBe(false);
+  });
+
   test("dos transferencias iguales a dos personas no se confunden", () => {
     expect(sonLaMismaCompra(fila, { ...base, comercio: "Ana Rojas" })).toBe(false);
     expect(nombresEnComun("Transf a Pedro Soto", "PEDRO ANTONIO SOTO DIAZ")).toBe(2);

@@ -328,6 +328,9 @@ describe("borrar el hogar, con el codigo del correo", () => {
     // Y el sueldo cerrado de alguien que ya salio: tambien se va con el hogar.
     await prisma.sueldo.create({ data: { hogarId, monto: 400_000, vigenteDesde: mes, vigenteHasta: mes } });
     await prisma.ajustes.create({ data: { hogarId, diaInicioMes: 27 } });
+    await prisma.inicioDeMes.create({
+      data: { hogarId, mes: new Date("2027-01-01T00:00:00Z"), desde: new Date("2026-12-24T00:00:00Z") },
+    });
     // Lo que llego de los comprobantes: una cuenta del hogar, una regla, y la
     // boleta confirmada como el gasto, con el aviso del banco juntado.
     const cuentaBancaria = await prisma.cuentaBancaria.create({
@@ -408,6 +411,7 @@ describe("borrar el hogar, con el codigo del correo", () => {
       prisma.ahorro.count({ where: { hogarId } }),
       prisma.sueldo.count({ where: { hogarId } }),
       prisma.ajustes.count({ where: { hogarId } }),
+      prisma.inicioDeMes.count({ where: { hogarId } }),
       prisma.miembro.count({ where: { hogarId } }),
       prisma.codigoDeBorrado.count({ where: { hogarId } }),
       prisma.movimiento.count({ where: { hogarId } }),
@@ -445,7 +449,7 @@ describe("borrar el hogar, con el codigo del correo", () => {
     await borrar(OTRO, ana, ` ${codigo.slice(0, 3)} ${codigo.slice(3)} `);
 
     expect(await prisma.hogar.count({ where: { id: OTRO } })).toBe(0);
-    expect(await filasDe(OTRO)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+    expect(await filasDe(OTRO)).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
     expect(await prisma.miembro.count({ where: { correo: "invitada@gmail.com" } })).toBe(0);
     expect(existsSync(join(raiz, OTRO))).toBe(false);
 

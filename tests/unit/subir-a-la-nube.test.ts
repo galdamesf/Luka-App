@@ -48,6 +48,7 @@ describe("el orden de las tablas", () => {
     sueldo: ["hogar"],
     ahorro: ["hogar"],
     ajustes: ["hogar"],
+    inicioDeMes: ["hogar"],
     gasto: ["hogar", "categoria", "miembro"],
     cuenta: ["hogar", "categoria", "gasto"],
     cuotaPagada: ["deuda", "gasto"],
@@ -85,9 +86,10 @@ describe("el orden de las tablas", () => {
 });
 
 describe("la llave y el orden de las filas", () => {
-  test("la llave es el id, salvo en ajustes, que es el hogar, y en el buzon, que es la persona", () => {
+  test("la llave es el id, salvo en ajustes, que es el hogar, en los inicios de mes y en el buzon, que es la persona", () => {
     expect(llavePrimaria("gasto", { id: "g1", hogarId: "h1" })).toBe("g1");
     expect(llavePrimaria("ajustes", { hogarId: "h1", diaInicioMes: 27 })).toBe("h1");
+    expect(llavePrimaria("inicioDeMes", { hogarId: "h1", mes: new Date("2027-01-01T00:00:00Z") })).toBe("h1|2027-01");
     expect(llavePrimaria("buzon", { miembroId: "m1", clave: "k7q2m9xa4p" })).toBe("m1");
   });
 

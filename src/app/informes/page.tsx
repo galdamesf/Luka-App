@@ -9,8 +9,8 @@ import { resumirCuentas } from "@/dominio/cuentas";
 import { analizarHistorico } from "@/dominio/estadisticas";
 import { esquemaMes } from "@/dominio/esquemas";
 import { hoyISO } from "@/lib/fecha";
-import { periodoDe, periodoDeFecha, periodoVecino } from "@/lib/periodo";
-import { leerAjustes } from "@/datos/ajustes";
+import { esMesCalendario, periodoDe, periodoDeFecha, periodoVecino } from "@/lib/periodo";
+import { leerCalendario } from "@/datos/ajustes";
 import { miembrosQueEntraron } from "@/datos/hogares";
 import { sinAutor } from "@/dominio/resumen";
 import { hogarActual } from "@/lib/hogar-actual";
@@ -43,11 +43,11 @@ export default async function Informes({ searchParams }: Props) {
   // ningun otro, se lee todo lo que sigue.
   const { hogarId } = await hogarActual();
   const parametros = await searchParams;
-  const { diaInicioMes } = await leerAjustes(hogarId);
+  const calendario = await leerCalendario(hogarId);
   const hoy = hoyISO();
   const elegido = esquemaMes.safeParse(parametros.mes);
-  const mes = elegido.success ? elegido.data : periodoDeFecha(hoy, diaInicioMes).mes;
-  const periodo = periodoDe(mes, diaInicioMes);
+  const mes = elegido.success ? elegido.data : periodoDeFecha(hoy, calendario).mes;
+  const periodo = periodoDe(mes, calendario);
   const periodoAnterior = periodoVecino(periodo, -1);
 
   const [gastos, gastosAnterior, sueldo, deudas, pagos, cuentas, serie] = await Promise.all([
@@ -60,7 +60,7 @@ export default async function Informes({ searchParams }: Props) {
     listarCuentasDelMes(hogarId, mes),
     // Doce meses hasta el elegido: suficiente para ver estacionalidad sin
     // que el eje se llene de etiquetas.
-    serieHistorica(hogarId, mes, 12, undefined, diaInicioMes),
+    serieHistorica(hogarId, mes, 12, undefined, calendario),
   ]);
 
   const informe = armarInforme(gastos, gastosAnterior, periodo);
@@ -92,7 +92,7 @@ export default async function Informes({ searchParams }: Props) {
             <SelectorMes
               mes={mes}
               ruta="/informes"
-              rango={diaInicioMes === 1 ? undefined : rangoCorto(periodo.desde, periodo.hasta)}
+              rango={esMesCalendario(periodo) ? undefined : rangoCorto(periodo.desde, periodo.hasta)}
             />
           </div>
           <Link

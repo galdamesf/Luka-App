@@ -33,7 +33,7 @@ import {
   type Quien,
 } from "@/dominio/hogar";
 import type { HogarDeSesion } from "@/lib/sesion";
-import { AJUSTES_POR_OMISION } from "./ajustes";
+import { leerCalendario } from "./ajustes";
 import { adoptarSueldoSinDueno, cerrarSueldosDe } from "./sueldos";
 
 /** El hogar donde quedaron los datos de antes de los hogares (migracion 20261103150000_hogares). */
@@ -219,17 +219,16 @@ function exigir(motivo: string | null): void {
 
 /**
  * Antes de que alguien deje el hogar: su sueldo suma hasta el mes en curso
- * del hogar (segun su dia de inicio) y desde el siguiente ya no. Ver
+ * del hogar (segun cuando empieza) y desde el siguiente ya no. Ver
  * cierreDeSueldos en src/dominio/sueldos.ts.
  */
 async function cerrarSueldoAlSalir(
-  tx: Pick<PrismaClient, "sueldo" | "ajustes">,
+  tx: Pick<PrismaClient, "sueldo" | "ajustes" | "inicioDeMes">,
   hogarId: string,
   miembroId: string,
   hoy: string,
 ): Promise<void> {
-  const ajustes = await tx.ajustes.findUnique({ where: { hogarId }, select: { diaInicioMes: true } });
-  const mes = periodoDeFecha(hoy, (ajustes ?? AJUSTES_POR_OMISION).diaInicioMes).mes;
+  const { mes } = periodoDeFecha(hoy, await leerCalendario(hogarId, tx));
   await cerrarSueldosDe(hogarId, miembroId, mes, tx);
 }
 
@@ -409,8 +408,8 @@ export async function pedirCodigoDeBorrado(
 
 /**
  * Borra el hogar con todo lo que tiene: gastos, cuentas, cuotas pagadas,
- * deudas, presupuestos, ahorros, sueldos, ajustes, categorias, miembros,
- * invitaciones y el codigo. Solo el dueno, solo si nadie mas ha entrado y con
+ * deudas, presupuestos, ahorros, sueldos, ajustes, inicios de mes,
+ * categorias, miembros, invitaciones y el codigo. Solo el dueno, solo si nadie mas ha entrado y con
  * el codigo que le llego al correo (las reglas, en src/dominio/hogar.ts).
  *
  * Cada intento se cuenta antes de comparar, en la misma fila y dentro de la
@@ -471,6 +470,7 @@ export async function borrarHogar(
     await tx.ahorro.deleteMany(delHogar);
     await tx.sueldo.deleteMany(delHogar);
     await tx.ajustes.deleteMany(delHogar);
+    await tx.inicioDeMes.deleteMany(delHogar);
     await tx.deuda.deleteMany(delHogar);
     await tx.gasto.deleteMany(delHogar);
     await tx.categoria.deleteMany(delHogar);

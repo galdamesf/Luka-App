@@ -19,8 +19,8 @@ import { calcularSalud, META_AHORRO, puntajeDeSalud } from "@/dominio/salud";
 import { proyectarCierre, ritmoSemanal } from "@/dominio/semanas";
 import { esquemaMes } from "@/dominio/esquemas";
 import { hoyISO } from "@/lib/fecha";
-import { enPeriodo, periodoDe, periodoDeFecha, periodoVecino } from "@/lib/periodo";
-import { leerAjustes } from "@/datos/ajustes";
+import { enPeriodo, esMesCalendario, periodoDe, periodoDeFecha, periodoVecino } from "@/lib/periodo";
+import { leerCalendario } from "@/datos/ajustes";
 import { leerBandeja } from "@/datos/movimientos";
 import { cartolaQueEsperaClave, leerParaConectar } from "@/datos/conectar";
 import { configuracionDelBuzon } from "@/lib/buzon";
@@ -29,7 +29,7 @@ import { sinAutor } from "@/dominio/resumen";
 import { hogarActual } from "@/lib/hogar-actual";
 import { accionCrearGasto, accionEliminarGasto } from "./acciones/gastos";
 import { accionCrearAhorro, accionEliminarAhorro } from "./acciones/ahorros";
-import { accionDefinirDiaInicio } from "./acciones/ajustes";
+import { accionDefinirDiaInicio, accionDefinirInicioDeMes } from "./acciones/ajustes";
 import {
   accionActualizarDeuda,
   accionCrearDeuda,
@@ -108,14 +108,17 @@ export default async function Home({ searchParams }: Props) {
   const parametros = await searchParams;
 
   // El mes de gastos empieza el dia que eligio la persona (el de su pago).
-  // Con dia 27, el 2 de noviembre es noviembre: del 27 oct al 26 nov.
-  const { diaInicioMes } = await leerAjustes(hogarId);
+  // Con dia 27, el 2 de noviembre es noviembre: del 27 oct al 26 nov. Y si un
+  // mes empezo otro dia (el sueldo llego antes por un feriado), desde ese.
+  const calendario = await leerCalendario(hogarId);
   const hoy = hoyISO();
 
   // Un ?mes= invalido no es motivo para mostrar un error: se cae al mes actual.
   const elegido = esquemaMes.safeParse(parametros.mes);
-  const mes = elegido.success ? elegido.data : periodoDeFecha(hoy, diaInicioMes).mes;
-  const periodo = periodoDe(mes, diaInicioMes);
+  const mes = elegido.success ? elegido.data : periodoDeFecha(hoy, calendario).mes;
+  const periodo = periodoDe(mes, calendario);
+  // Con el mes calendario basta el nombre; si no, van sus fechas.
+  const rango = esMesCalendario(periodo) ? null : rangoCorto(periodo.desde, periodo.hasta);
   const periodoAnterior = periodoVecino(periodo, -1);
 
   // Antes de leer: crear las cuentas mensuales que falten en este mes. Es
@@ -150,7 +153,7 @@ export default async function Home({ searchParams }: Props) {
     listarAhorrosHasta(hogarId, mes),
     // Lo que llego de los comprobantes y espera que alguien lo revise. No
     // depende del mes que se mira: se revisa cuando llega.
-    leerBandeja(hogarId, { hoy, diaInicioMes }),
+    leerBandeja(hogarId, { hoy, calendario }),
     // Si esta persona ya recibe sus avisos, y si una cartola suya espera su clave.
     leerParaConectar(hogarId, miembroId),
     cartolaQueEsperaClave(hogarId, miembroId),
@@ -297,7 +300,7 @@ export default async function Home({ searchParams }: Props) {
     bienvenida = {
       nombre: nombre === "" ? null : nombre,
       mes: nombreDelMes(mes).split(" ")[0] ?? nombreDelMes(mes),
-      rango: diaInicioMes === 1 ? null : rangoCorto(periodo.desde, periodo.hasta),
+      rango,
       diasRestantes,
       sinSueldo: panel.sinSueldo,
       libre: queda.libre,
@@ -315,23 +318,19 @@ export default async function Home({ searchParams }: Props) {
         <div className="space-y-1">
           <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
             <span className="capitalize">{nombreDelMes(mes)}</span>
-            {diaInicioMes !== 1 && (
-              <span className="cifra ml-3 align-middle text-sm font-semibold text-texto-tenue">
-                {rangoCorto(periodo.desde, periodo.hasta)}
-              </span>
+            {rango !== null && (
+              <span className="cifra ml-3 align-middle text-sm font-semibold text-texto-tenue">{rango}</span>
             )}
           </h1>
           <p className="max-w-[62ch] text-sm text-texto-tenue">{fraseDelMes}</p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <SelectorMes
-            mes={mes}
-            rango={diaInicioMes === 1 ? undefined : rangoCorto(periodo.desde, periodo.hasta)}
-          />
+          <SelectorMes mes={mes} rango={rango ?? undefined} />
           <AjusteDiaInicio
-            diaInicio={diaInicioMes}
+            calendario={calendario}
             hoy={hoy}
             accion={accionDefinirDiaInicio}
+            accionInicio={accionDefinirInicioDeMes}
             puedeCambiar={rol === "DUENO"}
           />
           {/* Abre el popup para registrar un gasto sin bajar hasta la seccion 02. */}

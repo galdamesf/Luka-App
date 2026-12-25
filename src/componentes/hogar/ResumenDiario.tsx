@@ -30,8 +30,8 @@ export function ResumenDiario({ activo, puedeMandar, correo, accion }: Props) {
         </button>
       </div>
       <p className="text-xs leading-relaxed text-texto-tenue">
-        Cada mañana a {correo}: lo que se anotó ayer, lo que espera en «Por revisar» y las cuentas por vencer. Si no hay
-        nada que contar, no llega.
+        En la mañana, a {correo}: lo que se anotó ayer y las cuentas por vencer. Si no hay nada nuevo, no llega; lo que
+        espera en «Por revisar» te lo recuerda a lo más una vez por semana.
         {!puedeMandar && " Todavía no sale: falta configurar el correo de Luka."}
       </p>
       {estado.mensaje !== null && (

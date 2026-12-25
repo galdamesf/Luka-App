@@ -281,6 +281,15 @@ describe("el resumen diario por correo", () => {
     expect(enviados[0]!.asunto).toBe("1 por revisar");
   });
 
+  test("si lo unico es lo que ya esperaba, no se repite cada mañana: una vez por semana", async () => {
+    await procesarCorreo(await reenviado("santander/transferencia-enviada.txt", "t-1", "santander.cl"), opciones());
+    const enDias = (n: number) => resumen({ ahora: new Date(MANANA_DEL_24.getTime() + n * 86_400_000) });
+    expect(await enDias(0)).toMatchObject({ enviados: 2 });
+    for (const n of [1, 2, 3, 4, 5, 6]) expect(await enDias(n), `dia ${n}`).toMatchObject({ enviados: 0, sinNovedad: 2 });
+    expect(await enDias(7)).toMatchObject({ enviados: 2 });
+    expect(enviados).toHaveLength(4);
+  });
+
   test("si el correo no sale, el dia queda libre para la proxima", async () => {
     await gastoDeAyer();
     const falla = async () => {

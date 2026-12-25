@@ -369,3 +369,8 @@ export const esquemaDiaInicioFormulario = z.object({
 });
 
 export type DiaInicioValidado = z.infer<typeof esquemaDiaInicioFormulario>;
+
+/** El dia en que empezo un mes suelto. Que tan lejos puede quedar lo revisa src/datos/ajustes.ts. */
+export const esquemaInicioDeMesFormulario = z.object({ mes: esquemaMes, desde: fechaISO });
+
+export type InicioDeMesValidado = z.infer<typeof esquemaInicioDeMesFormulario>;

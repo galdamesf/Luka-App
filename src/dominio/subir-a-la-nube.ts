@@ -5,6 +5,8 @@
  * y src/lib/boletas-a-la-nube.ts.
  */
 
+import { mesDesdeFecha } from "@/lib/fecha";
+
 /**
  * Las tablas que se copian, en el orden en que se pueden insertar: cada una
  * despues de las que apunta con sus llaves foraneas. Para vaciar, al reves.
@@ -32,6 +34,7 @@ export const TABLAS = [
   "sueldo",
   "ahorro",
   "ajustes",
+  "inicioDeMes",
   "gasto",
   "cuenta",
   "cuotaPagada",
@@ -62,6 +65,7 @@ export const NOMBRE_DE_TABLA: Record<Tabla, string> = {
   sueldo: "sueldos",
   ahorro: "ahorros",
   ajustes: "ajustes",
+  inicioDeMes: "inicios de mes",
   gasto: "gastos",
   cuenta: "cuentas",
   cuotaPagada: "cuotas pagadas",
@@ -85,11 +89,12 @@ export function enOrdenDeInsercion(tabla: Tabla, filas: readonly Fila[]): Fila[]
 
 /**
  * La llave primaria de cada fila: `id`, salvo en ajustes, que es la del
- * hogar; en el buzon, que es la de la persona; y en los bancos marcados, la
- * persona y el banco.
+ * hogar; en los inicios de mes, el hogar y el mes; en el buzon, que es la de
+ * la persona; y en los bancos marcados, la persona y el banco.
  */
 export function llavePrimaria(tabla: Tabla, fila: Fila): string {
   if (tabla === "ajustes") return String(fila.hogarId);
+  if (tabla === "inicioDeMes") return `${String(fila.hogarId)}|${mesDesdeFecha(fila.mes as Date)}`;
   if (tabla === "buzon") return String(fila.miembroId);
   if (tabla === "bancoMarcado") return `${String(fila.miembroId)}|${String(fila.banco)}`;
   return String(fila.id);

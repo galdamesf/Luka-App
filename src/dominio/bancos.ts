@@ -295,6 +295,23 @@ export function cuentaDelMovimiento(
   return candidatas.length === 1 ? candidatas[0]!.id : null;
 }
 
+/**
+ * Si lo que sale de una sale tambien de la otra: son la misma, o una es la
+ * tarjeta de debito y la otra una cuenta del mismo banco. Consorcio avisa la
+ * compra con los 4 digitos de la tarjeta, y la cartola la anota en la cuenta
+ * con los suyos: es la misma plata. La de credito no: tiene su propio estado
+ * de cuenta.
+ */
+export function sonLaMismaPlata(
+  a: Pick<CuentaParaElegir, "id" | "banco" | "tipo">,
+  b: Pick<CuentaParaElegir, "id" | "banco" | "tipo">,
+): boolean {
+  if (a.id === b.id) return true;
+  const tarjetaYCuenta =
+    (a.tipo === "TARJETA_DEBITO" && CUENTAS.includes(b.tipo)) || (b.tipo === "TARJETA_DEBITO" && CUENTAS.includes(a.tipo));
+  return tarjetaYCuenta && mismoBanco(a.banco, b.banco);
+}
+
 // ---------------------------------------------------------------------------
 // Las cuentas que Luka reconoce sola
 // ---------------------------------------------------------------------------

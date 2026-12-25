@@ -2,6 +2,7 @@ import type { ResumenPanel, Tono } from "@/dominio/panel";
 import { Icono } from "./Icono";
 import { formatearCLP, nombreDelMes, porcentajeLegible, variacionLegible } from "./formato";
 import { sumarMeses } from "@/lib/fecha";
+import { esMesCalendario } from "@/lib/periodo";
 
 type Props = {
   panel: ResumenPanel;
@@ -138,7 +139,7 @@ export function KpisDelMes({ panel, mes }: Props) {
               <span>
                 vs. {mesAnterior}
                 {barra.diaDeHoy !== null
-                  ? panel.periodo.diaInicio === 1
+                  ? esMesCalendario(panel.periodo)
                     ? ` al día ${diaComparado}`
                     : ` en sus primeros ${diaComparado} ${diaComparado === 1 ? "día" : "días"}`
                   : " completo"}
